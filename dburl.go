@@ -381,6 +381,13 @@ func (u *URL) opaqueOrPath() string {
 func SchemeType(name string) (string, error) {
 	// try to resolve the path on unix systems
 	if runtime.GOOS != "windows" {
+		// a path that does not exist and has a database extension names a new
+		// file, so the walk up to a directory in resolveType must not claim it
+		if _, err := Stat(name); err != nil {
+			if typ, ok := extType(name); ok {
+				return typ, nil
+			}
+		}
 		if typ, ok := resolveType(name); ok {
 			return typ, nil
 		}
@@ -390,7 +397,7 @@ func SchemeType(name string) (string, error) {
 		// file exists, match header
 		buf := make([]byte, 64)
 		if n, _ := f.Read(buf); n == 0 {
-			return "sqlite3", nil
+			return sqliteDriver, nil
 		}
 		for _, typ := range fileTypes {
 			if typ.f(buf) {
@@ -400,13 +407,21 @@ func SchemeType(name string) (string, error) {
 		return "", ErrUnknownFileHeader
 	}
 	// does not exist, match file extension
+	if typ, ok := extType(name); ok {
+		return typ, nil
+	}
+	return "", ErrUnknownFileExtension
+}
+
+// extType returns the driver for the file extension of a path.
+func extType(name string) (string, bool) {
 	ext := filepath.Ext(name)
 	for _, typ := range fileTypes {
 		if typ.ext.MatchString(ext) {
-			return typ.driver, nil
+			return typ.driver, true
 		}
 	}
-	return "", ErrUnknownFileExtension
+	return "", false
 }
 
 // Error is an error.

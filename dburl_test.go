@@ -73,9 +73,9 @@ func TestSchemeMetadata(t *testing.T) {
 		}
 		// a Dialect names a registered scheme, and that scheme is canonical
 		// for its product, so it names itself
-		if _, ok := dialects[scheme.Dialect]; !ok {
+		if _, ok := dialects[sqliteScheme(scheme.Dialect)]; !ok {
 			t.Errorf("%s: Dialect %q is not a registered scheme", scheme.Name, scheme.Dialect)
-		} else if d := dialects[scheme.Dialect]; d != scheme.Dialect {
+		} else if d := dialects[sqliteScheme(scheme.Dialect)]; d != scheme.Dialect {
 			t.Errorf("%s: Dialect %q itself has Dialect %q", scheme.Name, scheme.Dialect, d)
 		}
 		if scheme.GoPackage == "" {
@@ -199,11 +199,11 @@ func TestParseDialect(t *testing.T) {
 			if err != nil {
 				t.Fatalf("expected no error, got: %v", err)
 			}
-			if u.SchemeName != test.scheme {
-				t.Errorf("expected scheme %q, got: %q", test.scheme, u.SchemeName)
+			if exp := sqliteScheme(test.scheme); u.SchemeName != exp {
+				t.Errorf("expected scheme %q, got: %q", exp, u.SchemeName)
 			}
-			if u.Driver != test.driver {
-				t.Errorf("expected driver %q, got: %q", test.driver, u.Driver)
+			if exp := sqliteTest(test.driver); u.Driver != exp {
+				t.Errorf("expected driver %q, got: %q", exp, u.Driver)
 			}
 			if u.Dialect != test.dialect {
 				t.Errorf("expected dialect %q, got: %q", test.dialect, u.Dialect)
@@ -2154,6 +2154,7 @@ func TestParse(t *testing.T) {
 
 func testParse(t *testing.T, s, d, exp, path string) {
 	t.Helper()
+	d, exp = sqliteTest(d), sqliteTest(exp)
 	u, err := Parse(s)
 	switch {
 	case err != nil:
@@ -2395,6 +2396,10 @@ func TestSchemeDefaults(t *testing.T) {
 		t.Errorf("expected DSN %q, got: %q", exp, u.DSN)
 	}
 	for _, name := range []string{"mysql", "tidb", "memsql", "vitess", "sqlite3", "cassandra", "couchbase"} {
+		// the sqlite3wasm scheme sets no defaults (D76)
+		if name == "sqlite3" && sqliteTest("_loc=auto") == "" {
+			continue
+		}
 		if len(schemeMap[name].Defaults) == 0 {
 			t.Errorf("expected defaults for scheme %s", name)
 		}
@@ -2487,5 +2492,32 @@ func TestForwardNoType(t *testing.T) {
 	}
 	if s := u.Normalize(":", "", 0); strings.Contains(s, "+") {
 		t.Errorf("expected no + in %q", s)
+	}
+}
+
+// TestFileNewAbsolute checks that a file: URL with an absolute path that does
+// not exist, in a directory that does, takes its scheme from the extension and
+// not from the directory.
+func TestFileNewAbsolute(t *testing.T) {
+	dir := t.TempDir()
+	tests := []struct {
+		s   string
+		exp string
+	}{
+		{"file:" + dir + "/new.sqlite3", "sqlite3"},
+		{"file:" + dir + "/new.db", "sqlite3"},
+		{"file:" + dir + "/new.duckdb", "duckdb"},
+		{"file:" + dir + "/new", "pgx"},
+	}
+	for _, test := range tests {
+		t.Run(test.s, func(t *testing.T) {
+			u, err := Parse(test.s)
+			if err != nil {
+				t.Fatalf("expected no error, got: %v", err)
+			}
+			if exp := sqliteTest(test.exp); u.Driver != exp {
+				t.Errorf("expected %q, got %q", exp, u.Driver)
+			}
+		})
 	}
 }

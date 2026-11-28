@@ -96,7 +96,7 @@ type Scheme struct {
 
 // BaseSchemes returns the supported base schemes.
 func BaseSchemes() []Scheme {
-	return []Scheme{
+	schemes := []Scheme{
 		{
 			Name:       "file",
 			Generator:  GenOpaque,
@@ -140,20 +140,6 @@ func BaseSchemes() []Scheme {
 			DriverURL:  "https://github.com/jackc/pgx",
 			Deployment: DeploymentServer,
 			Dialect:    "postgres",
-		},
-		{
-			Name:        "sqlite3",
-			Generator:   GenOpaque,
-			Defaults:    map[string]string{"_loc": "auto"},
-			Opaque:      true,
-			Aliases:     []string{"sqlite"},
-			Desc:        "SQLite3",
-			Home:        "https://www.sqlite.org",
-			GoPackage:   "github.com/mattn/go-sqlite3",
-			DriverURL:   "https://github.com/mattn/go-sqlite3",
-			RequiresCGO: true,
-			Deployment:  DeploymentEmbedded,
-			Dialect:     "sqlite3",
 		},
 		{
 			Name:       "sqlserver",
@@ -235,19 +221,6 @@ func BaseSchemes() []Scheme {
 			Dialect:    "vitess",
 		},
 		// alternate implementations
-		{
-			Name:       "moderncsqlite",
-			Generator:  GenModernCSqlite,
-			Defaults:   map[string]string{"_timezone": "Local"},
-			Opaque:     true,
-			Aliases:    []string{"mq", "modernsqlite"},
-			Desc:       "ModernC SQLite3",
-			Home:       "https://www.sqlite.org",
-			GoPackage:  "modernc.org/sqlite",
-			DriverURL:  "https://gitlab.com/cznic/sqlite",
-			Deployment: DeploymentEmbedded,
-			Dialect:    "sqlite3",
-		},
 		{
 			Name:       "pgx",
 			Generator:  GenPgx,
@@ -760,6 +733,8 @@ func BaseSchemes() []Scheme {
 			Dialect:    "ydb",
 		},
 	}
+	// the SQLite schemes depend on the build tag sqlite3wasm
+	return append(schemes, sqliteSchemes()...)
 }
 
 func init() {
@@ -770,7 +745,7 @@ func init() {
 		Register(scheme)
 	}
 	RegisterFileType("duckdb", isDuckdbHeader, `(?i)\.duckdb$`)
-	RegisterFileType("sqlite3", isSqlite3Header, `(?i)\.(db|sqlite|sqlite3)$`)
+	RegisterFileType(sqliteDriver, isSqlite3Header, `(?i)\.(db|sqlite|sqlite3)$`)
 }
 
 // schemeMap is the map of registered schemes.

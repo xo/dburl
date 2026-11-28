@@ -84,6 +84,8 @@ if D11 amends D4, then D4 says so too.
 | [D72](#d72-the-h2-and-gizmosql-schemes-are-removed) | Decided |
 | [D73](#d73-the-k8s-scheme-parses-a-forward-url-and-never-opens-it) | Decided |
 | [D74](#d74-hive-and-impala-are-schemes-for-the-dbimp-driver) | Decided |
+| [D75](#d75-a-new-file-with-a-database-extension-is-not-a-socket-directory) | Decided |
+| [D76](#d76-the-build-tag-sqlite3wasm-replaces-the-sqlite-schemes) | Provisional |
 
 ### D1. The module depends on the standard library and nothing else. Decided.
 
@@ -3218,3 +3220,64 @@ DSNs of `hive://myhost/mydb`, `hive://myhost`, `hive://`,
 when the URL named none, and the user, the database and the escaping intact.
 `auth=NONE` is refused as an unknown key, a repeated `tls` is refused, and a path
 of more than a database is refused, which is rule 5. dburl needed no change.
+
+### D75. A new file with a database extension is not a socket directory.
+
+The `usql` session found on 2026-11-27 that `file:/tmp/x/new.sqlite3` opened
+PostgreSQL when `/tmp/x` existed and `new.sqlite3` did not. `SchemeType` called
+`resolveType` first. That func walks up from the path to the first directory
+that exists and returns `postgres`, which is right for a socket directory such
+as `/var/run/postgresql/dbname`. The relative `file:new.sqlite3` gave `sqlite3`,
+so the README of `usql` did not hold for an absolute path.
+
+Ken decided on 2026-11-28 to fix it. `SchemeType` now checks first whether the
+whole path is missing. If it is missing and the extension is a database
+extension, the extension decides, and the walk up does not run. A missing path
+with no database extension, such as `/var/run/postgresql/dbname`, still walks
+up, and a path that exists is not affected. `TestFileNewAbsolute` covers it.
+
+Ken also decided on 2026-11-28 to keep the `sqlite3` default `_loc=auto` from
+D67.
+
+### D76. The build tag sqlite3wasm replaces the SQLite schemes.
+
+Ken decided on 2026-11-29 that `xo/sqlite3wasm`, a SQLite for WebAssembly that
+needs no cgo, gets a scheme, and that `usql` imports the driver bare. The driver
+works in an interactive web browser. It also runs under wazero on other
+targets, so `go test` can use it.
+
+dburl defines the scheme `sqlite3wasm` only in a build with the tag
+`sqlite3wasm`. In that build the schemes `sqlite3` and `moderncsqlite` are not
+defined. `sqlite3wasm` has every name and alias of both: `sq`, `sqlite`,
+`sqlite3`, `mq`, `modernsqlite` and `moderncsqlite`. A URL for `file:`, and a
+file with the extension `.db`, `.sqlite` or `.sqlite3`, or with a SQLite header,
+resolves to it. Without the tag nothing changes, and `sqlite3wasm` is an
+unknown scheme, so the driver table in the README does not list it.
+
+- The tag is in two files, `scheme_sqlite.go` and `scheme_sqlite3wasm.go`. Each
+  has one func, `sqliteSchemes`, and one constant, `sqliteDriver`, which is the
+  scheme that a SQLite file resolves to.
+- The `Dialect` is `sqlite3`, so that `usql` and `dbmeta` choose the SQLite
+  grammar by Dialect as they do now.
+- The generator is `GenOpaque`, with no default option. The driver reads the
+  one query key `pragma`, which can repeat, and refuses every other key. That is
+  why the `_loc=auto` of D67 does not apply (rule 5 and rule 7). The `sqlite3wasm:`
+  prefix is optional for the driver, and `:memory:` and the empty name reach it
+  as written. The sqlite3wasm session agreed to all of this on 2026-11-29.
+- The driver has no file layer. A name other than empty or `:memory:` is a memdb
+  database that the connections of one `sql.DB` share, so a `file:` URL that
+  names a file on disk opens an empty database unless the caller loads the bytes
+  with `Conn.Deserialize`. This is expected for the browser.
+- The tests run in both builds. `go test ./...` and
+  `go test -tags sqlite3wasm ./...` both pass. `sqlite_test.go` and
+  `sqlite3wasm_test.go` hold the helpers that adjust a SQLite case to the build.
+
+For `usql`, whose generated build constraints for `sqlite3` and `moderncsqlite`
+do not yet carry `!sqlite3wasm`, the changes are in its `gen.go`. Its
+rule 10 forbids a tag that selects more than one driver, and this tag removes
+two and adds one, so `usql` must write the exception down. Its `gen.go` must also
+skip a driver that exists only under a tag, because dburl has no scheme for it in
+the default build. These are decisions for `usql`, and the sqlite3wasm
+driver name is not `sqlite3`, so the two cgo and wasm drivers do not collide.
+
+Provisional until Ken accepts the design for `usql` and a release carries it.
