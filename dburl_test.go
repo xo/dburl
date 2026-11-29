@@ -835,43 +835,43 @@ func TestParse(t *testing.T) {
 		{
 			`sqlite:///path/to/file.sqlite3`,
 			`sqlite3`,
-			`/path/to/file.sqlite3?_loc=auto`,
+			`/path/to/file.sqlite3`,
 			``,
 		},
 		{
 			`sq://path/to/file.sqlite3`,
 			`sqlite3`,
-			`path/to/file.sqlite3?_loc=auto`,
+			`path/to/file.sqlite3`,
 			``,
 		},
 		{
 			`sq:path/to/file.sqlite3`,
 			`sqlite3`,
-			`path/to/file.sqlite3?_loc=auto`,
+			`path/to/file.sqlite3`,
 			``,
 		},
 		{
 			`sq:./path/to/file.sqlite3`,
 			`sqlite3`,
-			`./path/to/file.sqlite3?_loc=auto`,
+			`./path/to/file.sqlite3`,
 			``,
 		},
 		{
 			`sq://./path/to/file.sqlite3?loc=auto`,
 			`sqlite3`,
-			`./path/to/file.sqlite3?_loc=auto&loc=auto`,
+			`./path/to/file.sqlite3?loc=auto`,
 			``,
 		},
 		{
 			`sq::memory:?loc=auto`,
 			`sqlite3`,
-			`:memory:?_loc=auto&loc=auto`,
+			`:memory:?loc=auto`,
 			``,
 		},
 		{
 			`sq://:memory:?loc=auto`,
 			`sqlite3`,
-			`:memory:?_loc=auto&loc=auto`,
+			`:memory:?loc=auto`,
 			``,
 		},
 		{
@@ -1111,49 +1111,49 @@ func TestParse(t *testing.T) {
 		{
 			`moderncsqlite:///path/to/file.sqlite3`,
 			`sqlite`,
-			`/path/to/file.sqlite3?_timezone=Local`,
+			`/path/to/file.sqlite3`,
 			``,
 		},
 		{
 			`modernsqlite:///path/to/file.sqlite3`,
 			`sqlite`,
-			`/path/to/file.sqlite3?_timezone=Local`,
+			`/path/to/file.sqlite3`,
 			``,
 		},
 		{
 			`mq://path/to/file.sqlite3`,
 			`sqlite`,
-			`path/to/file.sqlite3?_timezone=Local`,
+			`path/to/file.sqlite3`,
 			``,
 		},
 		{
 			`mq:path/to/file.sqlite3`,
 			`sqlite`,
-			`path/to/file.sqlite3?_timezone=Local`,
+			`path/to/file.sqlite3`,
 			``,
 		},
 		{
 			`mq:./path/to/file.sqlite3`,
 			`sqlite`,
-			`./path/to/file.sqlite3?_timezone=Local`,
+			`./path/to/file.sqlite3`,
 			``,
 		},
 		{
 			`mq://./path/to/file.sqlite3?loc=auto`,
 			`sqlite`,
-			`./path/to/file.sqlite3?_timezone=Local&loc=auto`,
+			`./path/to/file.sqlite3?loc=auto`,
 			``,
 		},
 		{
 			`mq::memory:?loc=auto`,
 			`sqlite`,
-			`:memory:?_timezone=Local&loc=auto`,
+			`:memory:?loc=auto`,
 			``,
 		},
 		{
 			`mq://:memory:?loc=auto`,
 			`sqlite`,
-			`:memory:?_timezone=Local&loc=auto`,
+			`:memory:?loc=auto`,
 			``,
 		},
 		{
@@ -1789,7 +1789,7 @@ func TestParse(t *testing.T) {
 		{
 			`file:./testdata/test.sqlite3?a=b`,
 			`sqlite3`,
-			`./testdata/test.sqlite3?_loc=auto&a=b`,
+			`./testdata/test.sqlite3?a=b`,
 			``,
 		},
 		{
@@ -1801,13 +1801,13 @@ func TestParse(t *testing.T) {
 		{
 			`file:__nonexistent__.db`,
 			`sqlite3`,
-			`__nonexistent__.db?_loc=auto`,
+			`__nonexistent__.db`,
 			``,
 		},
 		{
 			`file:__nonexistent__.sqlite3`,
 			`sqlite3`,
-			`__nonexistent__.sqlite3?_loc=auto`,
+			`__nonexistent__.sqlite3`,
 			``,
 		},
 		{
@@ -1819,13 +1819,13 @@ func TestParse(t *testing.T) {
 		{
 			`__nonexistent__.db`,
 			`sqlite3`,
-			`__nonexistent__.db?_loc=auto`,
+			`__nonexistent__.db`,
 			``,
 		},
 		{
 			`__nonexistent__.sqlite3`,
 			`sqlite3`,
-			`__nonexistent__.sqlite3?_loc=auto`,
+			`__nonexistent__.sqlite3`,
 			``,
 		},
 		{
@@ -1837,13 +1837,13 @@ func TestParse(t *testing.T) {
 		{
 			`file:fake.sqlite3?a=b`,
 			`sqlite3`,
-			`fake.sqlite3?_loc=auto&a=b`,
+			`fake.sqlite3?a=b`,
 			``,
 		},
 		{
 			`fake.sq`,
 			`sqlite3`,
-			`fake.sq?_loc=auto`,
+			`fake.sq`,
 			``,
 		},
 		{
@@ -2083,7 +2083,7 @@ func TestParse(t *testing.T) {
 		{
 			`sqlite3:/tmp/f.db`,
 			`sqlite3`,
-			`/tmp/f.db?_loc=auto`,
+			`/tmp/f.db`,
 			``,
 		},
 		{
@@ -2096,6 +2096,18 @@ func TestParse(t *testing.T) {
 			`couchbase://h?txtimeout=1h`,
 			`couchbase`,
 			`couchbase://h?txtimeout=1h`,
+			``,
+		},
+		{
+			`sqlite3:/tmp/f.db?_loc=auto`,
+			`sqlite3`,
+			`/tmp/f.db?_loc=auto`,
+			``,
+		},
+		{
+			`moderncsqlite:/tmp/f.db?_timezone=Local`,
+			`sqlite`,
+			`/tmp/f.db?_timezone=Local`,
 			``,
 		},
 		{
@@ -2113,7 +2125,7 @@ func TestParse(t *testing.T) {
 		{
 			`moderncsqlite:/tmp/f.db`,
 			`sqlite`,
-			`/tmp/f.db?_timezone=Local`,
+			`/tmp/f.db`,
 			``,
 		},
 		{
@@ -2396,11 +2408,7 @@ func TestSchemeDefaults(t *testing.T) {
 	if exp := `user:pass@tcp(host)/db?loc=UTC&parseTime=true&sql_mode=ansi`; u.DSN != exp {
 		t.Errorf("expected DSN %q, got: %q", exp, u.DSN)
 	}
-	for _, name := range []string{"mysql", "tidb", "memsql", "vitess", "sqlite3", "cassandra", "couchbase"} {
-		// the sqlite3wasm scheme sets no defaults (D76)
-		if name == "sqlite3" && sqliteTest("_loc=auto") == "" {
-			continue
-		}
+	for _, name := range []string{"mysql", "tidb", "memsql", "vitess", "cassandra", "couchbase"} {
 		if len(schemeMap[name].Defaults) == 0 {
 			t.Errorf("expected defaults for scheme %s", name)
 		}

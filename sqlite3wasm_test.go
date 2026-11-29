@@ -2,27 +2,16 @@
 
 package dburl
 
-import (
-	"regexp"
-	"strings"
-	"testing"
-)
+import "testing"
 
-// sqliteDefaultRE matches a default query option of the sqlite3 and
-// moderncsqlite schemes, which sqlite3wasm does not set (D76).
-var sqliteDefaultRE = regexp.MustCompile(`(_loc=auto|_timezone=Local)&?`)
-
-// sqliteTest returns the driver name or DSN of a test case, as the build
-// registers it: the one scheme sqlite3wasm replaces both SQLite drivers and
-// sets no default query option.
+// sqliteTest returns the driver name of a test case, as the build registers
+// it: the one scheme sqlite3wasm replaces both SQLite drivers.
 func sqliteTest(s string) string {
 	switch s {
 	case "sqlite3", "sqlite":
 		return "sqlite3wasm"
 	}
-	s = sqliteDefaultRE.ReplaceAllString(s, "")
-	s = strings.TrimSuffix(s, "&")
-	return strings.TrimSuffix(s, "?")
+	return s
 }
 
 // sqliteScheme returns the scheme name of a test case, as the build registers it.

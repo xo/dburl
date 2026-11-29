@@ -74,9 +74,9 @@ if D11 amends D4, then D4 says so too.
 | [D62](#d62-a-hosted-scheme-can-leave-out-the-known-suffix-of-its-host) | Amended by D63 |
 | [D63](#d63-the-five-dbimp-drivers-are-read-and-hosted-hosts-get-short-forms) | Decided |
 | [D64](#d64-ci-pins-golangci-lint-v2140) | Decided |
-| [D65](#d65-a-scheme-can-carry-default-query-options-and-the-url-always-wins) | Amended by D67 |
+| [D65](#d65-a-scheme-can-carry-default-query-options-and-the-url-always-wins) | Amended by D67 and D79 |
 | [D66](#d66-exasol-opens-the-dbimp-driver) | Decided |
-| [D67](#d67-the-sqlite-schemes-set-the-time-zone-with-the-keys-their-drivers-read) | Decided |
+| [D67](#d67-the-sqlite-schemes-set-the-time-zone-with-the-keys-their-drivers-read) | Replaced by D79 |
 | [D68](#d68-maxcompute-and-tablestore-are-schemes-for-dbimp-drivers-that-do-not-exist-yet) | Decided |
 | [D69](#d69-oracle-opens-xooracle) | Decided |
 | [D70](#d70-the-passfile-follows-the-pgpass-format-for-comments-and-escapes) | Decided |
@@ -88,6 +88,7 @@ if D11 amends D4, then D4 says so too.
 | [D76](#d76-the-build-tag-sqlite3wasm-replaces-the-sqlite-schemes) | Decided |
 | [D77](#d77-a-client-can-give-a-default-application-name-to-the-postgresql-schemes) | Decided |
 | [D78](#d78-the-short-alias-of-a-scheme-starts-its-name) | Decided |
+| [D79](#d79-the-sqlite-schemes-set-no-time-zone-option) | Decided |
 
 ### D1. The module depends on the standard library and nothing else. Decided.
 
@@ -2798,9 +2799,9 @@ reason in D9. The workflow takes `stable`, so a new release of Go can break the
 pinned linter again, and the fix is the same: pin the next release of
 `golangci-lint` that reads its export data.
 
-### D65. A scheme can carry default query options, and the URL always wins. Amends D7. Amended by D67.
+### D65. A scheme can carry default query options, and the URL always wins. Amends D7. Amended by D67 and D79.
 
-Amended by D67: the sqlite3 default is `_loc=auto`, and `moderncsqlite` has the default `_timezone=Local`.
+Amended by D67: the sqlite3 default is `_loc=auto`, and `moderncsqlite` has the default `_timezone=Local`. Amended by D79: both are gone.
 
 Ken decided on 2026-10-11 that the DSN options which `usql` kept in its drivers
 belong in `dburl`, because `dburl` generates the DSN of each driver, and
@@ -2895,7 +2896,7 @@ host and port, an explicit port, a schema, `tls=false`, `fetchsize`,
 unknown key, a path of two names and a bad fingerprint failed in the driver.
 D66 is no longer provisional.
 
-### D67. The sqlite schemes set the time zone with the keys their drivers read. Amends D65.
+### D67. The sqlite schemes set the time zone with the keys their drivers read. Amends D65. Replaced by D79.
 
 The usql session measured on 2026-10-11, with `TZ=America/Los_Angeles`, a
 timestamp column that holds `2026-10-10 10:00:00+00:00`. D65 gave `sqlite3` the
@@ -3319,3 +3320,26 @@ first one was the short alias.
 name first, then sorts by name. The short alias of every scheme stays as it was.
 Only the order of longer aliases of the same length changed, and the README row
 for `k8s` shows it. `TestShortAlias` covers it.
+
+### D79. The sqlite schemes set no time zone option. Replaces D67.
+
+Ken decided on 2026-11-30, after the `usql` session measured it, to remove both
+defaults of D67: `_loc=auto` for `sqlite3` and `_timezone=Local` for
+`moderncsqlite`. This replaces his decision of 2026-11-28 to keep `_loc=auto`.
+
+go-sqlite3 v1.14.53 reads a stored text date or timestamp that has no offset as
+UTC, and with `_loc=auto` it then moves the value to the time zone of the
+machine (`sqlite3.go`, in the column read, `t.In(rc.s.c.loc)`). A DATE of
+`2026-10-10` read in America/Los_Angeles became 2026-10-09 17:00, and a time of
+`12:34:56` read at +07 became `19:34:56`. Without `_loc` the driver leaves the
+value in UTC, which keeps the wall clock that was stored. `moderncsqlite` and
+the `sqlite3` command line also keep it, and `usql` prints the stored value, as
+`psql` does.
+
+- `sqlite3` and `moderncsqlite` have no `Defaults` now. No scheme of SQLite sets
+  an option, which agrees with `sqlite3wasm` (D76).
+- A URL that names `_loc=auto` or `_timezone=Local` still gets it, because dburl
+  passes every query option through. The tests cover both.
+- A stored Unix integer timestamp now reads in UTC and not in local time. That
+  is the case that D67 was written for, and it is the price of keeping the
+  wall clock of text values. A caller that wants local time names `_loc=auto`.
