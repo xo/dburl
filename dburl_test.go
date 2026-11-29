@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -2519,5 +2520,87 @@ func TestFileNewAbsolute(t *testing.T) {
 				t.Errorf("expected %q, got %q", exp, u.Driver)
 			}
 		})
+	}
+}
+
+// TestShortAlias checks that the short alias is the start of the scheme name
+// when the scheme has more than one alias of that length, and that the aliases
+// of a scheme are in order.
+func TestShortAlias(t *testing.T) {
+	for name, exp := range map[string]string{"postgres": "pg", "mysql": "my", "oracle": "or"} {
+		if s := ShortAlias(name); s != exp {
+			t.Errorf("%s: expected short alias %q, got: %q", name, exp, s)
+		}
+	}
+	if s := ShortAlias(sqliteScheme("sqlite3")); s != "sq" {
+		t.Errorf("expected short alias \"sq\", got: %q", s)
+	}
+	for name, scheme := range schemeMap {
+		if name != scheme.Name {
+			continue
+		}
+		if !sort.SliceIsSorted(scheme.Aliases, func(i, j int) bool {
+			a, b := scheme.Aliases[i], scheme.Aliases[j]
+			switch {
+			case len(a) != len(b):
+				return len(a) < len(b)
+			case strings.HasPrefix(name, a) != strings.HasPrefix(name, b):
+				return strings.HasPrefix(name, a)
+			}
+			return a < b
+		}) {
+			t.Errorf("%s: aliases are not in order: %v", name, scheme.Aliases)
+		}
+	}
+}
+
+// TestParseApplicationName checks that a client can give a default
+// application name, that only the schemes with ApplicationName take it, and
+// that a name in the URL wins (D77).
+func TestParseApplicationName(t *testing.T) {
+	tests := []struct {
+		s, driver, dsn string
+	}{
+		{`postgres://host/db`, `pgx`, `postgres://host/db?application_name=usql`},
+		{`pg://host/db?application_name=mine`, `pgx`, `postgres://host/db?application_name=mine`},
+		{`pg://host/db?application_name=`, `pgx`, `postgres://host/db?application_name=usql`},
+		{`pg://host/db?sslmode=disable`, `pgx`, `postgres://host/db?application_name=usql&sslmode=disable`},
+		{`pgx://host/db`, `pgx`, `postgres://host/db?application_name=usql`},
+		{`pq://host/db`, `postgres`, `application_name=usql dbname=db host=host`},
+		{`pq://host/db?application_name=mine`, `postgres`, `application_name=mine dbname=db host=host`},
+		{`cockroachdb://host/db`, `pgx`, `postgres://host:26257/db?application_name=usql&sslmode=disable`},
+		{`mysql://host/db`, `mysql`, `tcp(host)/db?loc=Local&parseTime=true&sql_mode=ansi`},
+	}
+	for _, test := range tests {
+		t.Run(test.s, func(t *testing.T) {
+			u, err := Parse(test.s, WithApplicationName("usql"))
+			if err != nil {
+				t.Fatalf("expected no error, got: %v", err)
+			}
+			if u.Driver != test.driver {
+				t.Errorf("expected driver %q, got: %q", test.driver, u.Driver)
+			}
+			if u.DSN != test.dsn {
+				t.Errorf("expected DSN %q, got: %q", test.dsn, u.DSN)
+			}
+			// a call with no options does not add the name
+			if v, err := Parse(test.s); err != nil || v.RawQuery != u.RawQuery {
+				t.Errorf("expected query %q, got: %q (%v)", u.RawQuery, v.RawQuery, err)
+			}
+		})
+	}
+	// the options never change the URL string of the caller
+	u, err := Parse(`postgres://host/db`, WithApplicationName("usql"))
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+	if exp := `postgres://host/db`; u.String() != exp {
+		t.Errorf("expected %q, got: %q", exp, u.String())
+	}
+	// a file: URL resolves through the same options
+	if u, err := Parse(`file:/var/run/postgresql`, WithApplicationName("usql")); err == nil && u.SchemeName == "postgres" {
+		if !strings.Contains(u.DSN, "application_name=usql") {
+			t.Errorf("expected application_name in %q", u.DSN)
+		}
 	}
 }

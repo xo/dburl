@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 )
 
 // Transport is the allowed transport protocol types in a database [URL] scheme.
@@ -66,6 +67,11 @@ type Scheme struct {
 	// them. They are options that the driver needs to behave as the xo
 	// projects expect, such as parseTime for mysql (D65).
 	Defaults map[string]string
+	// ApplicationName reports that the driver reads the query option
+	// application_name, and that [Parse] can add a name to the URL with
+	// [WithApplicationName]. It is set for the PostgreSQL schemes whose drivers
+	// read the key, pgx and pq (D77).
+	ApplicationName bool
 	// Dialect is the Name of the scheme that is canonical for the database
 	// product, which is this scheme's own Name when it is the canonical one.
 	//
@@ -130,16 +136,17 @@ func BaseSchemes() []Scheme {
 			Dialect:    "oracle",
 		},
 		{
-			Name:       "postgres",
-			Generator:  GenPgx,
-			Transport:  TransportUnix,
-			Aliases:    []string{"pg", "postgresql", "pgsql"},
-			Desc:       "PostgreSQL",
-			Home:       "https://www.postgresql.org",
-			GoPackage:  "github.com/jackc/pgx/v5/stdlib",
-			DriverURL:  "https://github.com/jackc/pgx",
-			Deployment: DeploymentServer,
-			Dialect:    "postgres",
+			Name:            "postgres",
+			Generator:       GenPgx,
+			Transport:       TransportUnix,
+			Aliases:         []string{"pg", "postgresql", "pgsql"},
+			Desc:            "PostgreSQL",
+			Home:            "https://www.postgresql.org",
+			GoPackage:       "github.com/jackc/pgx/v5/stdlib",
+			DriverURL:       "https://github.com/jackc/pgx",
+			Deployment:      DeploymentServer,
+			ApplicationName: true,
+			Dialect:         "postgres",
 		},
 		{
 			Name:       "sqlserver",
@@ -154,26 +161,28 @@ func BaseSchemes() []Scheme {
 		},
 		// products that speak the wire protocol of another database
 		{
-			Name:       "cockroachdb",
-			Generator:  GenCockroachDB,
-			Aliases:    []string{"cr", "cockroach", "crdb", "cdb"},
-			Desc:       "CockroachDB",
-			Home:       "https://www.cockroachlabs.com",
-			GoPackage:  "github.com/jackc/pgx/v5/stdlib",
-			DriverURL:  "https://github.com/jackc/pgx",
-			Deployment: DeploymentServer | DeploymentHosted,
-			Dialect:    "cockroachdb",
+			Name:            "cockroachdb",
+			Generator:       GenCockroachDB,
+			Aliases:         []string{"cr", "cockroach", "crdb", "cdb"},
+			Desc:            "CockroachDB",
+			Home:            "https://www.cockroachlabs.com",
+			GoPackage:       "github.com/jackc/pgx/v5/stdlib",
+			DriverURL:       "https://github.com/jackc/pgx",
+			Deployment:      DeploymentServer | DeploymentHosted,
+			ApplicationName: true,
+			Dialect:         "cockroachdb",
 		},
 		{
-			Name:       "cratedb",
-			Generator:  GenCrateDB,
-			Aliases:    []string{"ct", "crate"},
-			Desc:       "CrateDB",
-			Home:       "https://cratedb.com",
-			GoPackage:  "github.com/jackc/pgx/v5/stdlib",
-			DriverURL:  "https://github.com/jackc/pgx",
-			Deployment: DeploymentServer,
-			Dialect:    "cratedb",
+			Name:            "cratedb",
+			Generator:       GenCrateDB,
+			Aliases:         []string{"ct", "crate"},
+			Desc:            "CrateDB",
+			Home:            "https://cratedb.com",
+			GoPackage:       "github.com/jackc/pgx/v5/stdlib",
+			DriverURL:       "https://github.com/jackc/pgx",
+			Deployment:      DeploymentServer,
+			ApplicationName: true,
+			Dialect:         "cratedb",
 		},
 		{
 			Name:       "memsql",
@@ -187,15 +196,16 @@ func BaseSchemes() []Scheme {
 			Dialect:    "memsql",
 		},
 		{
-			Name:       "redshift",
-			Generator:  GenPgxFromURL("postgres://localhost:5439/"),
-			Aliases:    []string{"rs"},
-			Desc:       "Amazon Redshift",
-			Home:       "https://aws.amazon.com/redshift",
-			GoPackage:  "github.com/jackc/pgx/v5/stdlib",
-			DriverURL:  "https://github.com/jackc/pgx",
-			Deployment: DeploymentHosted,
-			Dialect:    "redshift",
+			Name:            "redshift",
+			Generator:       GenPgxFromURL("postgres://localhost:5439/"),
+			Aliases:         []string{"rs"},
+			Desc:            "Amazon Redshift",
+			Home:            "https://aws.amazon.com/redshift",
+			GoPackage:       "github.com/jackc/pgx/v5/stdlib",
+			DriverURL:       "https://github.com/jackc/pgx",
+			Deployment:      DeploymentHosted,
+			ApplicationName: true,
+			Dialect:         "redshift",
 		},
 		{
 			Name:       "tidb",
@@ -222,28 +232,30 @@ func BaseSchemes() []Scheme {
 		},
 		// alternate implementations
 		{
-			Name:       "pgx",
-			Generator:  GenPgx,
-			Transport:  TransportUnix,
-			Aliases:    []string{"px"},
-			Desc:       "PostgreSQL PGX",
-			Home:       "https://www.postgresql.org",
-			GoPackage:  "github.com/jackc/pgx/v5/stdlib",
-			DriverURL:  "https://github.com/jackc/pgx",
-			Deployment: DeploymentServer,
-			Dialect:    "postgres",
+			Name:            "pgx",
+			Generator:       GenPgx,
+			Transport:       TransportUnix,
+			Aliases:         []string{"px"},
+			Desc:            "PostgreSQL PGX",
+			Home:            "https://www.postgresql.org",
+			GoPackage:       "github.com/jackc/pgx/v5/stdlib",
+			DriverURL:       "https://github.com/jackc/pgx",
+			Deployment:      DeploymentServer,
+			ApplicationName: true,
+			Dialect:         "postgres",
 		},
 		{
-			Name:       "pq",
-			Generator:  GenPq,
-			Transport:  TransportUnix,
-			Aliases:    []string{"libpq"},
-			Desc:       "PostgreSQL lib/pq",
-			Home:       "https://www.postgresql.org",
-			GoPackage:  "github.com/lib/pq",
-			DriverURL:  "https://github.com/lib/pq",
-			Deployment: DeploymentServer,
-			Dialect:    "postgres",
+			Name:            "pq",
+			Generator:       GenPq,
+			Transport:       TransportUnix,
+			Aliases:         []string{"libpq"},
+			Desc:            "PostgreSQL lib/pq",
+			Home:            "https://www.postgresql.org",
+			GoPackage:       "github.com/lib/pq",
+			DriverURL:       "https://github.com/lib/pq",
+			Deployment:      DeploymentServer,
+			ApplicationName: true,
+			Dialect:         "postgres",
 		},
 		// other databases
 		{
@@ -765,15 +777,7 @@ func registerAlias(name, alias string, doSort bool) {
 	}
 	scheme.Aliases = append(scheme.Aliases, alias)
 	if doSort {
-		sort.Slice(scheme.Aliases, func(i, j int) bool {
-			if len(scheme.Aliases[i]) <= len(scheme.Aliases[j]) {
-				return true
-			}
-			if len(scheme.Aliases[j]) < len(scheme.Aliases[i]) {
-				return false
-			}
-			return scheme.Aliases[i] < scheme.Aliases[j]
-		})
+		sortAliases(scheme.Name, scheme.Aliases)
 	}
 	schemeMap[alias] = scheme
 }
@@ -791,12 +795,13 @@ func Register(scheme Scheme) {
 		panic(fmt.Sprintf("scheme %s already registered", scheme.Name))
 	}
 	sz := &Scheme{
-		Name:      scheme.Name,
-		Generator: scheme.Generator,
-		Transport: scheme.Transport,
-		Opaque:    scheme.Opaque,
-		Dialect:   scheme.Dialect,
-		Defaults:  maps.Clone(scheme.Defaults),
+		Name:            scheme.Name,
+		Generator:       scheme.Generator,
+		Transport:       scheme.Transport,
+		Opaque:          scheme.Opaque,
+		Dialect:         scheme.Dialect,
+		Defaults:        maps.Clone(scheme.Defaults),
+		ApplicationName: scheme.ApplicationName,
 	}
 	schemeMap[scheme.Name] = sz
 	// add aliases
@@ -818,14 +823,22 @@ func Register(scheme Scheme) {
 		sz.Aliases = append(sz.Aliases, scheme.Name)
 	}
 	// sort
-	sort.Slice(sz.Aliases, func(i, j int) bool {
-		if len(sz.Aliases[i]) <= len(sz.Aliases[j]) {
-			return true
+	sortAliases(scheme.Name, sz.Aliases)
+}
+
+// sortAliases sorts aliases, shortest first. Of two aliases of the same length,
+// the one that starts the scheme name comes first, so that sqlite3wasm has the
+// short alias sq and not mq, and then the order is alphabetical.
+func sortAliases(name string, aliases []string) {
+	sort.SliceStable(aliases, func(i, j int) bool {
+		a, b := aliases[i], aliases[j]
+		switch {
+		case len(a) != len(b):
+			return len(a) < len(b)
+		case strings.HasPrefix(name, a) != strings.HasPrefix(name, b):
+			return strings.HasPrefix(name, a)
 		}
-		if len(sz.Aliases[j]) < len(sz.Aliases[i]) {
-			return false
-		}
-		return sz.Aliases[i] < sz.Aliases[j]
+		return a < b
 	})
 }
 
@@ -929,15 +942,7 @@ func SchemeNameAndAliases(name string) (string, []string) {
 			}
 			aliases = append(aliases, alias)
 		}
-		sort.Slice(aliases, func(i, j int) bool {
-			if len(aliases[i]) <= len(aliases[j]) {
-				return true
-			}
-			if len(aliases[j]) < len(aliases[i]) {
-				return false
-			}
-			return aliases[i] < aliases[j]
-		})
+		sortAliases(driver, aliases)
 		return driver, aliases
 	}
 	return "", nil

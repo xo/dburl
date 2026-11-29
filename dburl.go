@@ -14,6 +14,7 @@ import (
 	"database/sql"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/url"
 	"os"
 	"path"
@@ -100,7 +101,36 @@ type URL struct {
 // Note: an opaque URL is written "scheme:" and not "scheme://". When the
 // database scheme does not support an opaque component, Parse rebuilds the
 // URL as "scheme://<opaque>" and parses it again.
-func Parse(urlstr string) (*URL, error) {
+//
+// The options change how the URL is parsed, as [WithApplicationName] does.
+func Parse(urlstr string, opts ...Option) (*URL, error) {
+	var o parseOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
+	return parse(urlstr, o)
+}
+
+// An Option changes how [Parse] parses a URL.
+type Option func(*parseOptions)
+
+// parseOptions are the options of a call to [Parse].
+type parseOptions struct {
+	applicationName string
+}
+
+// WithApplicationName gives a default application name to a scheme that has
+// [Scheme.ApplicationName] set. [Parse] adds it as the query option
+// application_name when the URL does not name one, or gives it an empty value.
+// A name that the URL gives always wins, as with [Scheme.Defaults] (D77).
+func WithApplicationName(name string) Option {
+	return func(o *parseOptions) {
+		o.applicationName = name
+	}
+}
+
+// parse parses a URL string with the options.
+func parse(urlstr string, o parseOptions) (*URL, error) {
 	// parse url
 	v, err := url.Parse(urlstr)
 	switch {
@@ -109,7 +139,7 @@ func Parse(urlstr string) (*URL, error) {
 	case v.Scheme == "":
 		if ResolveSchemeType {
 			if typ, err := SchemeType(urlstr); err == nil {
-				return Parse(typ + ":" + urlstr)
+				return parse(typ+":"+urlstr, o)
 			}
 		}
 		return nil, ErrInvalidDatabaseScheme
@@ -148,13 +178,13 @@ func Parse(urlstr string) (*URL, error) {
 			if err != nil {
 				return nil, err
 			}
-			return Parse(typ + "://" + u.buildOpaque())
+			return parse(typ+"://"+u.buildOpaque(), o)
 		}
 		return nil, ErrUnknownFileExtension
 	case !scheme.Opaque && u.Opaque != "":
 		// if scheme does not understand opaque URLs, retry parsing after
 		// building fully qualified URL
-		return Parse(u.OriginalScheme + "://" + u.buildOpaque())
+		return parse(u.OriginalScheme+"://"+u.buildOpaque(), o)
 	case scheme.Opaque && u.Opaque == "":
 		// force Opaque
 		u.Opaque, u.Host, u.Path, u.RawPath = u.Host+u.Path, "", "", ""
@@ -170,7 +200,15 @@ func Parse(urlstr string) (*URL, error) {
 	// set the scheme, and the driver the generator names
 	u.SchemeName, u.Dialect = scheme.Name, scheme.Dialect
 	rawQuery := u.RawQuery
-	u.RawQuery = withDefaults(u.RawQuery, scheme.Defaults)
+	defaults := scheme.Defaults
+	if scheme.ApplicationName && o.applicationName != "" {
+		defaults = maps.Clone(defaults)
+		if defaults == nil {
+			defaults = make(map[string]string, 1)
+		}
+		defaults["application_name"] = o.applicationName
+	}
+	u.RawQuery = withDefaults(u.RawQuery, defaults)
 	u.DSN, u.Driver, err = scheme.Generator(u)
 	u.RawQuery = rawQuery
 	if err != nil {

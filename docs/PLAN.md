@@ -85,7 +85,9 @@ if D11 amends D4, then D4 says so too.
 | [D73](#d73-the-k8s-scheme-parses-a-forward-url-and-never-opens-it) | Decided |
 | [D74](#d74-hive-and-impala-are-schemes-for-the-dbimp-driver) | Decided |
 | [D75](#d75-a-new-file-with-a-database-extension-is-not-a-socket-directory) | Decided |
-| [D76](#d76-the-build-tag-sqlite3wasm-replaces-the-sqlite-schemes) | Provisional |
+| [D76](#d76-the-build-tag-sqlite3wasm-replaces-the-sqlite-schemes) | Decided |
+| [D77](#d77-a-client-can-give-a-default-application-name-to-the-postgresql-schemes) | Decided |
+| [D78](#d78-the-short-alias-of-a-scheme-starts-its-name) | Decided |
 
 ### D1. The module depends on the standard library and nothing else. Decided.
 
@@ -3280,4 +3282,40 @@ skip a driver that exists only under a tag, because dburl has no scheme for it i
 the default build. These are decisions for `usql`, and the sqlite3wasm
 driver name is not `sqlite3`, so the two cgo and wasm drivers do not collide.
 
-Provisional until Ken accepts the design for `usql` and a release carries it.
+Ken approved the design on 2026-11-29, and v0.59.0 carries it.
+
+### D77. A client can give a default application name to the PostgreSQL schemes.
+
+The maintainer decided on 2026-11-29, through the `usql` session, that `usql`
+sets `application_name=usql`, as `psql` sets `application_name=psql`. The rule
+of `usql` that all URL handling is in dburl means that dburl adds the key.
+
+- `Parse(urlstr, opts...)` takes options, and a call with none is as before.
+  `WithApplicationName(name)` is the one option. It is an option of one call and
+  not a package variable, so that two clients in one program do not change each
+  other. Ken decided on 2026-11-29 that the options go on `Parse` and that no
+  second func is added.
+- `Scheme.ApplicationName` marks a scheme whose driver reads the key. It is set
+  for `postgres`, `pgx`, `pq`, `cockroachdb`, `cratedb` and `redshift`. pgx at
+  v5.13.0 sets the key as a run-time parameter, and `lib/pq` v1.12.3 reads it
+  (rule 3).
+- The name is a default like the ones of D65. It is added only when the URL does
+  not name `application_name`, or gives it an empty value. A name in the URL
+  always wins.
+- `questdb` is not marked, because the server side of the key is not checked.
+  It can be added when it is.
+- The environment variable `PGAPPNAME` is a default of the driver. A name that
+  the client gives replaces it, because the name is then in the DSN.
+
+### D78. The short alias of a scheme starts its name.
+
+The `usql` session found on 2026-11-29 that `ShortAlias("sqlite3wasm")` gave
+`mq`, so its message for a missing file suggested `mq:missing.db`. `Register`
+sorted the aliases of a scheme with a func that returned true both ways for
+two aliases of the same length, so the order of those was not defined, and the
+first one was the short alias.
+
+`sortAliases` now sorts by length, then puts the alias that starts the scheme
+name first, then sorts by name. The short alias of every scheme stays as it was.
+Only the order of longer aliases of the same length changed, and the README row
+for `k8s` shows it. `TestShortAlias` covers it.
