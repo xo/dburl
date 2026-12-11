@@ -89,6 +89,7 @@ if D11 amends D4, then D4 says so too.
 | [D77](#d77-a-client-can-give-a-default-application-name-to-the-postgresql-schemes) | Decided |
 | [D78](#d78-the-short-alias-of-a-scheme-starts-its-name) | Decided |
 | [D79](#d79-the-sqlite-schemes-set-no-time-zone-option) | Decided |
+| [D80](#d80-the-build-tag-duckdbwasm-replaces-the-duckdb-scheme) | Decided |
 
 ### D1. The module depends on the standard library and nothing else. Decided.
 
@@ -3343,3 +3344,44 @@ the `sqlite3` command line also keep it, and `usql` prints the stored value, as
 - A stored Unix integer timestamp now reads in UTC and not in local time. That
   is the case that D67 was written for, and it is the price of keeping the
   wall clock of text values. A caller that wants local time names `_loc=auto`.
+
+### D80. The build tag duckdbwasm replaces the duckdb scheme.
+
+Ken asked on 2026-12-11 for a scheme for `xo/duckdbwasm`, a DuckDB for
+WebAssembly that runs in a web browser, in the way that D76 added
+`sqlite3wasm`. The driver has no Go code yet, so this decision rests on its
+decision records (D4 and D10) and not on its parser.
+
+dburl defines the scheme `duckdbwasm` only in a build with the tag
+`duckdbwasm`. In that build the scheme `duckdb` is not defined. `duckdbwasm`
+has its name and every alias: `dk`, `ddb`, `duck` and `duckdb`. A URL for
+`file:`, and a file with the extension `.duckdb` or with a DuckDB header,
+resolves to it. Without the tag nothing changes, and `duckdbwasm` is an unknown
+scheme, so the driver table in the README does not list it.
+
+- The tag is in two files, `scheme_duckdb.go` and `scheme_duckdbwasm.go`. Each
+  has one func, `duckdbSchemes`, and one constant, `duckdbDriver`, which is the
+  scheme that a DuckDB file resolves to. The tags `sqlite3wasm` and `duckdbwasm`
+  are independent, and the tests pass with either one or both.
+- The `Dialect` is `duckdb`, so that `usql` and `dbmeta` choose the DuckDB
+  grammar by Dialect as they do now.
+- The generator is `GenDuckDB`, which passes the name and every query option
+  through. No default option is set (rule 7). The `sqlite3wasm` session, which
+  also builds the driver, confirmed on 2026-12-11 that the driver is named
+  `duckdbwasm`, and that `ParseDSN` reads `[duckdbwasm:][name][?key=value&...]`
+  with the prefix optional. The `dsn.go` of the driver agrees. The name is
+  path-unescaped.
+- The driver has no files (D4 and D10). It keeps the name and ignores it, so
+  `:memory:` is a name like any other, and every connection of one `sql.DB`
+  shares one database in memory. It refuses no name.
+- Every query key is a DuckDB configuration option, such as `threads` or
+  `default_order`. The driver checks no key. DuckDB refuses an unknown key at
+  the first connection, and the driver refuses a key that repeats. dburl adds
+  no validation (rule 5).
+- A `.duckdb` file, a DuckDB header and `file:` resolve to `duckdbwasm`, as a
+  SQLite file resolves to `sqlite3wasm` (D76). The driver never reads the file,
+  so the caller gets an empty database. This is expected for the browser.
+
+The `sqlite3wasm` session suggested that files should not resolve to the
+driver. Ken asked for the same design as D76 and approved it on 2026-12-11, so
+files resolve. v0.60.0 carries it.

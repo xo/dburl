@@ -383,19 +383,6 @@ func BaseSchemes() []Scheme {
 			Dialect:    "databricks",
 		},
 		{
-			Name:        "duckdb",
-			Generator:   GenDuckDB,
-			Opaque:      true,
-			Aliases:     []string{"dk", "ddb", "duck"},
-			Desc:        "DuckDB",
-			Home:        "https://duckdb.org",
-			GoPackage:   "github.com/duckdb/duckdb-go/v2",
-			DriverURL:   "https://github.com/duckdb/duckdb-go",
-			RequiresCGO: true,
-			Deployment:  DeploymentEmbedded,
-			Dialect:     "duckdb",
-		},
-		{
 			Name:       "dynamodb",
 			Generator:  GenDynamo,
 			Aliases:    []string{"dy", "dyn", "dynamo"},
@@ -745,8 +732,10 @@ func BaseSchemes() []Scheme {
 			Dialect:    "ydb",
 		},
 	}
-	// the SQLite schemes depend on the build tag sqlite3wasm
-	return append(schemes, sqliteSchemes()...)
+	// the SQLite schemes depend on the build tag sqlite3wasm, and the DuckDB
+	// scheme depends on the build tag duckdbwasm
+	schemes = append(schemes, sqliteSchemes()...)
+	return append(schemes, duckdbSchemes()...)
 }
 
 func init() {
@@ -756,7 +745,7 @@ func init() {
 	for _, scheme := range schemes {
 		Register(scheme)
 	}
-	RegisterFileType("duckdb", isDuckdbHeader, `(?i)\.duckdb$`)
+	RegisterFileType(duckdbDriver, isDuckdbHeader, `(?i)\.duckdb$`)
 	RegisterFileType(sqliteDriver, isSqlite3Header, `(?i)\.(db|sqlite|sqlite3)$`)
 }
 

@@ -74,9 +74,9 @@ func TestSchemeMetadata(t *testing.T) {
 		}
 		// a Dialect names a registered scheme, and that scheme is canonical
 		// for its product, so it names itself
-		if _, ok := dialects[sqliteScheme(scheme.Dialect)]; !ok {
+		if _, ok := dialects[duckdbScheme(sqliteScheme(scheme.Dialect))]; !ok {
 			t.Errorf("%s: Dialect %q is not a registered scheme", scheme.Name, scheme.Dialect)
-		} else if d := dialects[sqliteScheme(scheme.Dialect)]; d != scheme.Dialect {
+		} else if d := dialects[duckdbScheme(sqliteScheme(scheme.Dialect))]; d != scheme.Dialect {
 			t.Errorf("%s: Dialect %q itself has Dialect %q", scheme.Name, scheme.Dialect, d)
 		}
 		if scheme.GoPackage == "" {
@@ -200,10 +200,10 @@ func TestParseDialect(t *testing.T) {
 			if err != nil {
 				t.Fatalf("expected no error, got: %v", err)
 			}
-			if exp := sqliteScheme(test.scheme); u.SchemeName != exp {
+			if exp := duckdbScheme(sqliteScheme(test.scheme)); u.SchemeName != exp {
 				t.Errorf("expected scheme %q, got: %q", exp, u.SchemeName)
 			}
-			if exp := sqliteTest(test.driver); u.Driver != exp {
+			if exp := duckdbTest(sqliteTest(test.driver)); u.Driver != exp {
 				t.Errorf("expected driver %q, got: %q", exp, u.Driver)
 			}
 			if u.Dialect != test.dialect {
@@ -2167,7 +2167,7 @@ func TestParse(t *testing.T) {
 
 func testParse(t *testing.T, s, d, exp, path string) {
 	t.Helper()
-	d, exp = sqliteTest(d), sqliteTest(exp)
+	d, exp = duckdbTest(sqliteTest(d)), duckdbTest(sqliteTest(exp))
 	u, err := Parse(s)
 	switch {
 	case err != nil:
@@ -2524,7 +2524,7 @@ func TestFileNewAbsolute(t *testing.T) {
 			if err != nil {
 				t.Fatalf("expected no error, got: %v", err)
 			}
-			if exp := sqliteTest(test.exp); u.Driver != exp {
+			if exp := duckdbTest(sqliteTest(test.exp)); u.Driver != exp {
 				t.Errorf("expected %q, got %q", exp, u.Driver)
 			}
 		})
