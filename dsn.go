@@ -632,7 +632,7 @@ func genMysql(u *URL, defaultPort string) (string, string, error) {
 		if host == "" {
 			dbname = "/" + dbname
 		}
-		host, dbname = resolveSocket(path.Join(host, dbname))
+		host, dbname = resolveSocket(u.files, path.Join(host, dbname))
 		port = ""
 	}
 	// save host, port, dbname
@@ -796,7 +796,7 @@ func genPgx(u *URL, defHost, defPort string, defQuery url.Values) (string, strin
 		if host == "" {
 			dbname = "/" + dbname
 		}
-		host, port, dbname = resolveDir(path.Join(host, dbname))
+		host, port, dbname = resolveDir(u.files, path.Join(host, dbname))
 	} else {
 		if host == "" {
 			host = defHost
@@ -893,7 +893,7 @@ func GenPostgres(u *URL) (string, string, error) {
 		if host == "" {
 			dbname = "/" + dbname
 		}
-		host, port, dbname = resolveDir(path.Join(host, dbname))
+		host, port, dbname = resolveDir(u.files, path.Join(host, dbname))
 	}
 	// build q
 	q := u.Query()

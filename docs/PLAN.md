@@ -90,6 +90,7 @@ if D11 amends D4, then D4 says so too.
 | [D78](#d78-the-short-alias-of-a-scheme-starts-its-name) | Decided |
 | [D79](#d79-the-sqlite-schemes-set-no-time-zone-option) | Decided |
 | [D80](#d80-the-build-tag-duckdbwasm-replaces-the-duckdb-scheme) | Decided |
+| [D81](#d81-a-call-to-parse-can-find-files-in-its-own-directory) | Decided |
 
 ### D1. The module depends on the standard library and nothing else. Decided.
 
@@ -3385,3 +3386,48 @@ scheme, so the driver table in the README does not list it.
 The `sqlite3wasm` session suggested that files should not resolve to the
 driver. Ken asked for the same design as D76 and approved it on 2026-12-11, so
 files resolve. v0.60.0 carries it.
+
+### D81. A call to Parse can find files in its own directory.
+
+The `usql` session asked on 2026-12-12 for a way to find files that are not the
+files of the process. `usql` runs in a web browser, in a shell that owns the
+files, and one page runs several commands at once, each in its own directory.
+The package variables `Stat` and `OpenFile` are process wide, so a command
+cannot set them. The browser driver `sqlite3wasm` also gets a loader that does
+not resolve a relative name, so the DSN must hold an absolute path.
+
+Ken decided on 2026-12-12, after `openai-pro` and `gemini-pro` reviewed the
+design, that three separate options on `Parse` do this. Both models agreed on
+every point but the shape. OpenAI wanted one option with a struct, and Gemini
+wanted separate options, which Ken chose because `WithApplicationName` already
+works that way.
+
+- `WithDir(dir)` is the directory that a relative path is joined to.
+  `WithStat(f)` and `WithOpenFile(f)` replace `Stat` and `OpenFile` for the
+  one call. Each is optional. A caller that sets one of the two funcs must set
+  the other to look at the same files. Without an option, nothing changes.
+- Every disk read of a parse uses them: the scheme of a file by its extension
+  and its header, the socket and the directory of postgres and mysql, `file:`,
+  and a bare path. A relative name is joined to the directory before the
+  lookup. The funcs receive the joined path, so they take a path as written
+  and not a name of an `fs.FS`. That is why this is not `WithFS`.
+- With `WithDir`, a scheme whose URL is a path in a file (`Opaque`) gets the
+  absolute path in its DSN: the directory joined to the path and cleaned. It
+  does not matter whether the file exists, because a new database needs the
+  same path as an old one. A path that is already absolute, an empty path, a
+  name that starts with a colon such as `:memory:`, and a value that starts
+  with `file:` stay as written. The query stays as written. Symlinks are not
+  resolved. The path uses the separator of the host, so `filepath` rules apply.
+- The URL keeps the files of its parse in an unexported field, because the
+  generators of postgres and mysql look for a socket when they run.
+- `SchemeType` is as before. `SchemeTypeWith(name, opts...)` is the same with
+  the options, so that `SchemeType` can stay a `func(string) (string, error)`
+  for a caller that holds it as a value.
+
+The same URL gives a different DSN with and without `WithDir`. That is the
+purpose of the option. A caller that caches a parse must include the options in
+its key. `TestWithFiles` covers the cases, `TestWithFilesConcurrent` runs calls
+with different directories at the same time, and `TestSchemeTypeWith` covers
+the companion.
+
+v0.61.0 carries it.

@@ -91,6 +91,8 @@ type URL struct {
 	// When empty, indicates that these values are not special, and can be
 	// retrieved as the host, port, and path[1:] as usual.
 	hostPortDB []string
+	// files is how the call that parsed the URL finds a file (D81).
+	files files
 }
 
 // Parse parses a URL string, similar to the standard [net/url.Parse].
@@ -103,6 +105,7 @@ type URL struct {
 // URL as "scheme://<opaque>" and parses it again.
 //
 // The options change how the URL is parsed, as [WithApplicationName] does.
+// [WithDir], [WithStat] and [WithOpenFile] change where it looks for a file.
 func Parse(urlstr string, opts ...Option) (*URL, error) {
 	var o parseOptions
 	for _, opt := range opts {
@@ -117,6 +120,7 @@ type Option func(*parseOptions)
 // parseOptions are the options of a call to [Parse].
 type parseOptions struct {
 	applicationName string
+	files           files
 }
 
 // WithApplicationName gives a default application name to a scheme that has
@@ -138,7 +142,7 @@ func parse(urlstr string, o parseOptions) (*URL, error) {
 		return nil, err
 	case v.Scheme == "":
 		if ResolveSchemeType {
-			if typ, err := SchemeType(urlstr); err == nil {
+			if typ, err := schemeType(urlstr, o.files); err == nil {
 				return parse(typ+":"+urlstr, o)
 			}
 		}
@@ -174,7 +178,7 @@ func parse(urlstr string, o parseOptions) (*URL, error) {
 		case ResolveSchemeType:
 			// propagate the resolution error, as it reports why the path was
 			// not recognized (bad header, bad extension, ...)
-			typ, err := SchemeType(s)
+			typ, err := schemeType(s, o.files)
 			if err != nil {
 				return nil, err
 			}
@@ -193,6 +197,11 @@ func parse(urlstr string, o parseOptions) (*URL, error) {
 		// odbc is the driver name
 		u.Transport = "unix"
 	}
+	// a path in a file is absolute when the call has a directory
+	if scheme.Opaque {
+		u.Opaque = o.files.absolute(u.Opaque)
+	}
+	u.files = o.files
 	// check transport
 	if err := u.checkTransport(scheme, checkTransport); err != nil {
 		return nil, err
@@ -417,24 +426,40 @@ func (u *URL) opaqueOrPath() string {
 
 // SchemeType returns the scheme type for a path.
 func SchemeType(name string) (string, error) {
+	return schemeType(name, files{})
+}
+
+// SchemeTypeWith returns the scheme type for a path, as [SchemeType] does, with
+// the options that find a file: [WithDir], [WithStat] and [WithOpenFile]. The
+// other options have no effect on it (D81).
+func SchemeTypeWith(name string, opts ...Option) (string, error) {
+	var o parseOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
+	return schemeType(name, o.files)
+}
+
+// schemeType returns the scheme type for a path, found with f.
+func schemeType(name string, f files) (string, error) {
 	// try to resolve the path on unix systems
 	if runtime.GOOS != "windows" {
 		// a path that does not exist and has a database extension names a new
 		// file, so the walk up to a directory in resolveType must not claim it
-		if _, err := Stat(name); err != nil {
+		if _, err := f.Stat(name); err != nil {
 			if typ, ok := extType(name); ok {
 				return typ, nil
 			}
 		}
-		if typ, ok := resolveType(name); ok {
+		if typ, ok := resolveType(f, name); ok {
 			return typ, nil
 		}
 	}
-	if f, err := OpenFile(name); err == nil {
-		defer f.Close()
+	if file, err := f.OpenFile(name); err == nil {
+		defer file.Close()
 		// file exists, match header
 		buf := make([]byte, 64)
-		if n, _ := f.Read(buf); n == 0 {
+		if n, _ := file.Read(buf); n == 0 {
 			return sqliteDriver, nil
 		}
 		for _, typ := range fileTypes {
@@ -596,9 +621,9 @@ func BuildURL(components map[string]any) (string, error) {
 }
 
 // resolveType tries to resolve a path to a Unix domain socket or directory.
-func resolveType(s string) (string, bool) {
+func resolveType(f files, s string) (string, bool) {
 	if i := strings.LastIndex(s, "?"); i != -1 {
-		if _, err := Stat(s[:i]); err == nil {
+		if _, err := f.Stat(s[:i]); err == nil {
 			s = s[:i]
 		}
 	}
@@ -609,7 +634,7 @@ func resolveType(s string) (string, bool) {
 		if i != -1 && i > j {
 			dir = dir[:i]
 		}
-		switch fi, err := Stat(dir); {
+		switch fi, err := f.Stat(dir); {
 		case err == nil && fi.IsDir():
 			return "postgres", true
 		case err == nil && fi.Mode()&fs.ModeSocket != 0:
@@ -631,10 +656,10 @@ func resolveType(s string) (string, bool) {
 //
 // Returns "/path/to/socket" and "dbname" when Stat reports the path as a
 // socket. Returns the original path and the empty string when it does not.
-func resolveSocket(s string) (string, string) {
+func resolveSocket(f files, s string) (string, string) {
 	dir, dbname := s, ""
 	for dir != "" && dir != "/" && dir != "." {
-		if mode(dir)&fs.ModeSocket != 0 {
+		if mode(f, dir)&fs.ModeSocket != 0 {
 			return dir, dbname
 		}
 		dir, dbname = path.Dir(dir), path.Base(dir)
@@ -643,7 +668,7 @@ func resolveSocket(s string) (string, string) {
 }
 
 // resolveDir resolves a directory with a :port list.
-func resolveDir(s string) (string, string, string) {
+func resolveDir(f files, s string) (string, string, string) {
 	dir := s
 	for dir != "" && dir != "/" && dir != "." {
 		port := ""
@@ -651,7 +676,7 @@ func resolveDir(s string) (string, string, string) {
 		if i != -1 && i > j {
 			port, dir = dir[i+1:], dir[:i]
 		}
-		if mode(dir)&fs.ModeDir != 0 {
+		if mode(f, dir)&fs.ModeDir != 0 {
 			dbname := strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(s, dir), ":"+port), "/")
 			return dir, port, dbname
 		}
@@ -665,8 +690,8 @@ func resolveDir(s string) (string, string, string) {
 }
 
 // mode returns the mode of the path.
-func mode(s string) os.FileMode {
-	if fi, err := Stat(s); err == nil {
+func mode(f files, s string) os.FileMode {
+	if fi, err := f.Stat(s); err == nil {
 		return fi.Mode()
 	}
 	return 0
